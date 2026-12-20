@@ -241,6 +241,12 @@ paths:
           $ref: '#/components/responses/MethodNotAllowed'
         '429':
           description: Too many concurrent SSE connections. Retry-After header gives seconds to wait.
+          headers:
+            Retry-After:
+              description: Minimum number of seconds the client should wait before retrying.
+              schema:
+                type: integer
+                minimum: 1
           content:
             application/json:
               schema:
@@ -305,6 +311,12 @@ paths:
           $ref: '#/components/responses/MethodNotAllowed'
         '429':
           description: Rate limited. Retry-After header gives seconds to wait.
+          headers:
+            Retry-After:
+              description: Minimum number of seconds the client should wait before retrying.
+              schema:
+                type: integer
+                minimum: 1
           content:
             application/json:
               schema:
@@ -362,7 +374,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/Readiness'
         '503':
-          description: Degraded, unavailable, or unknown; see status and upstreams.
+          description: Degraded, unavailable, or unknown; see status and upstreams. Retry-After header gives seconds to wait.
+          headers:
+            Retry-After:
+              description: Minimum number of seconds the client should wait before retrying.
+              schema:
+                type: integer
+                minimum: 1
           content:
             application/json:
               schema:

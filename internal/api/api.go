@@ -538,6 +538,7 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 
 	// Enforce client cap.
 	if !s.EventsLimiter.Acquire() {
+		w.Header().Set("Retry-After", "1")
 		writeJSON(w, http.StatusTooManyRequests, apiErr(codeRateLimited, "too many SSE connections"))
 		return
 	}
