@@ -128,9 +128,8 @@ cover: ## Print the per-package coverage table, lowest first
 
 # Runs each fuzz target for FUZZTIME. CI runs a short 30s per target; this
 # target is for longer manual passes: make fuzz FUZZTIME=10m
-fuzz: ## Fuzz ParseAsset and the stellar.toml parser for FUZZTIME each (default 5m)
-	go test ./internal/scan/ -run Fuzz -fuzz FuzzParseAsset -fuzztime $(FUZZTIME)
-	go test ./internal/sep1/ -run Fuzz -fuzz FuzzParseToml -fuzztime $(FUZZTIME)
+fuzz: ## Discover and run every fuzz target for FUZZTIME each (default 5m)
+	./scripts/fuzz.sh "$(FUZZTIME)"
 
 fmt: ## Format the Go source with gofmt
 	gofmt -w .
