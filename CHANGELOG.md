@@ -133,6 +133,12 @@ matching section — see [CONTRIBUTING.md](CONTRIBUTING.md#changelog).
   `GET /api/v1/events` and the `503` from `GET /readyz` now carry an integer
   `Retry-After`, in seconds, and `openapi.yaml` declares it
   ([#806](https://github.com/use-assay/Assay/issues/806)).
+- **2026-12-21 — Documented commands run as a test.** Every `assay` command in
+  `README.md`, `CONTRIBUTING.md` and `docs/*.md` is run offline by
+  `go test ./cmd/assay/ -run DocExamples`, so an example cannot name a flag or
+  subcommand the CLI does not have. To make that possible `assay verify` returns
+  its outcome instead of exiting the process itself; its output and exit codes
+  are unchanged ([#616](https://github.com/use-assay/Assay/issues/616)).
 - **2026-12-21 — Batch scans, holder exposure, text output, and command
   organization.** `POST /api/v1/scan/batch` scans up to 50 assets with bounded
   concurrency and independent per-item errors. `assay scan` gains `-holder`
