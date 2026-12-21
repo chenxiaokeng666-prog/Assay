@@ -332,6 +332,8 @@ export interface paths {
                 /** @description Too many concurrent SSE connections. Retry-After header gives seconds to wait. */
                 429: {
                     headers: {
+                        /** @description Minimum number of seconds the client should wait before retrying. */
+                        "Retry-After"?: number;
                         [name: string]: unknown;
                     };
                     content: {
@@ -407,6 +409,8 @@ export interface paths {
                 /** @description Rate limited. Retry-After header gives seconds to wait. */
                 429: {
                     headers: {
+                        /** @description Minimum number of seconds the client should wait before retrying. */
+                        "Retry-After"?: number;
                         [name: string]: unknown;
                     };
                     content: {
@@ -543,9 +547,11 @@ export interface paths {
                         "application/json": components["schemas"]["Readiness"];
                     };
                 };
-                /** @description Degraded, unavailable, or unknown; see status and upstreams. */
+                /** @description Degraded, unavailable, or unknown; see status and upstreams. Retry-After header gives seconds to wait. */
                 503: {
                     headers: {
+                        /** @description Minimum number of seconds the client should wait before retrying. */
+                        "Retry-After"?: number;
                         [name: string]: unknown;
                     };
                     content: {

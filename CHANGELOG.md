@@ -129,6 +129,10 @@ matching section — see [CONTRIBUTING.md](CONTRIBUTING.md#changelog).
 
 ## CLI and HTTP API
 
+- **2026-12-21 — `Retry-After` on refused requests.** The `429` from
+  `GET /api/v1/events` and the `503` from `GET /readyz` now carry an integer
+  `Retry-After`, in seconds, and `openapi.yaml` declares it
+  ([#806](https://github.com/use-assay/Assay/issues/806)).
 - **2026-12-21 — Batch scans, holder exposure, text output, and command
   organization.** `POST /api/v1/scan/batch` scans up to 50 assets with bounded
   concurrency and independent per-item errors. `assay scan` gains `-holder`

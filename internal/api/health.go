@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strconv"
 	"sync"
 	"time"
 
@@ -605,6 +606,21 @@ func unknownReadiness(now time.Time) Readiness {
 	}
 }
 
+// retryAfterSecs is how long until a new probe round can give a different
+// answer than ans: what is left of the cache TTL or of the minimum interval
+// between rounds, whichever is longer, and never less than a second.
+func (p *HealthProber) retryAfterSecs(ans Readiness) int64 {
+	ttl := p.CacheTTL
+	if ttl <= 0 {
+		ttl = defaultCacheTTL
+	}
+	minInt := p.MinInterval
+	if minInt <= 0 {
+		minInt = defaultMinInterval
+	}
+	return max(int64(max(ttl, minInt)/time.Second)-ans.AgeSecs, 1)
+}
+
 // handleReadyz serves GET /readyz: the per-upstream readiness check.
 //
 // The HTTP status code tracks the body's status so a load balancer or a
@@ -622,7 +638,7 @@ func (s *Server) handleReadyz(w http.ResponseWriter, r *http.Request) {
 	code := http.StatusOK
 	if ans.Status != readyStateReady {
 		code = http.StatusServiceUnavailable
-		w.Header().Set("Retry-After", "5")
+		w.Header().Set("Retry-After", strconv.FormatInt(prober.retryAfterSecs(ans), 10))
 	}
 	writeJSON(w, code, ans)
 }

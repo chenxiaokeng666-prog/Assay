@@ -557,7 +557,9 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 
 	// Enforce client cap.
 	if !s.EventsLimiter.Acquire() {
-		w.Header().Set("Retry-After", "1")
+		// A semaphore cannot say when a slot frees. The heartbeat is when a
+		// dead stream is noticed and its slot released, so wait one interval.
+		w.Header().Set("Retry-After", strconv.Itoa(int(eventsHeartbeatInterval/time.Second)))
 		writeJSON(w, http.StatusTooManyRequests, apiErr(codeRateLimited, "too many SSE connections"))
 		return
 	}
