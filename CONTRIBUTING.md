@@ -252,11 +252,38 @@ gh run download <run-id> -n coverage-profile && go tool cover -html=coverage.out
 
 `make cover` prints the same table locally.
 
-Coverage is **reported, not gated**. There is no threshold, so a drop does not
-fail CI. Adopting one is a separate decision
-([#130](https://github.com/use-assay/Assay/issues/130)), and so is adding a
-hosted coverage service. The report is computed in the workflow from `go test`
-output and nothing is sent anywhere else.
+#### The coverage floor
+
+Coverage is also **gated per package** by a ratchet
+([#779](https://github.com/use-assay/Assay/issues/779); #130 had chosen to
+report only). The floor is [`docs/coverage-baseline.txt`](docs/coverage-baseline.txt):
+one line per package with statements, `<import path><TAB><percent>`, recorded
+from a run with the same flags as CI. The **coverage floor** step of the Go
+job runs `scripts/check-coverage.sh go-test.log docs/coverage-baseline.txt`
+after the tests pass and fails when:
+
+- a package is more than **0.5 points** below its line (for example, a PR
+  that removes tests);
+- a package is more than 0.5 points **above** its line and the PR did not
+  record it, so the floor moves up with the code and a later PR cannot give
+  the gain back unnoticed;
+- a package is new, or a listed package no longer exists, so the file always
+  names exactly the packages there are.
+
+The tolerance absorbs scheduling noise under `-race -shuffle=on`; three local
+runs of the suite differed by 0.0 points. To update the floor in your PR:
+
+```sh
+make coverage-baseline   # runs the tests as CI does, rewrites docs/coverage-baseline.txt
+git add docs/coverage-baseline.txt
+```
+
+A drop is sometimes right (dead code deleted with its tests). Record it the
+same way and say why in the PR description; the diff of the baseline file is
+the record of the decision. `make test-coverage-floor` tests the check itself
+against fixture logs. Adding a hosted coverage service is still a separate
+decision: the floor is computed in the workflow from `go test` output and
+nothing is sent anywhere else.
 
 ### The merge gate
 
