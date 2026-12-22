@@ -64,6 +64,39 @@ matching section — see [CONTRIBUTING.md](CONTRIBUTING.md#changelog).
 
 ### safety-registry
 
+- **2026-12-19 — built with `soroban-sdk` 30.1.0 and `stellar` CLI 30.1.0.**
+  The SDK now declares each `Result`-returning entrypoint's error as the
+  contract's own `Error` enum in the published spec (`error_type: {udt: Error}`)
+  where 29 wrote the generic `error`. This affects `init`, `attest`, `attest_many`,
+  `revoke`, `revoke_many`, `transfer_admin`, `accept_admin`,
+  `cancel_admin_transfer` and `get_safety_many`. Entrypoints, arguments, return
+  types, `Error` codes and their wire encoding (`ScError::Contract(code)`) are
+  unchanged, so a caller sees the same values and bindings generated from the
+  spec gain typed errors. `INTERFACE_VERSION` stays 5: no Rust signature or
+  error code changed. Source only: the deployed 2026-08-15 build is unaffected
+  until a redeploy is recorded
+  ([#793](https://github.com/use-assay/Assay/issues/793)).
+- **2026-12-21 — `attest_as` takes `preimage_version`.** Like `attest`, the
+  self-authorised write now stores the encoding version its caller names
+  instead of a constant ([#609](https://github.com/use-assay/Assay/issues/609)).
+- **2026-12-18 — `INTERFACE_VERSION` 5 → 6: attestors write their own
+  attestations.** `attest_as` and `revoke_as` let any address write and withdraw
+  its own entry, which `quorum` and `is_safe_quorum` read; until now nothing
+  could write one. They publish `("attest_as", attestor, asset)` and
+  `("revoke_as", attestor, asset)`. For the admin, `get_attestation` and the
+  quorum reads now use the more recent of its `attest` and `attest_as` entries.
+  The live registry is unchanged
+  ([#607](https://github.com/use-assay/Assay/issues/607)).
+- **2026-12-18 — `INTERFACE_VERSION` 5 → 6: the writer names the preimage
+  version ([#609](https://github.com/use-assay/Assay/issues/609)).** `attest`
+  takes `preimage_version: u32` as its last argument and `Attestation` gains a
+  `preimage_version` field; the contract stores the value as given instead of
+  stamping `4` on every write. Values outside `MIN_PREIMAGE_VERSION..=MAX_PREIMAGE_VERSION`
+  (1..=4) are refused with the new `Error::InvalidPreimageVersion = 9`.
+  `assay attestation -raw` prints the version as a fourth field and
+  `make attest` submits it. Breaking: ships with the next registry redeploy
+  (#326); entries written by interface versions 3–5 read `preimage_version = 4`
+  whatever their encoding.
 - **2026-11-23 — error variants declared in ascending order.** `NotAttested`
   (5) and `NoPendingAdmin` (6) were declared out of order; they are now
   reordered to ascending numeric order so the next variant is harder to
@@ -117,6 +150,11 @@ matching section — see [CONTRIBUTING.md](CONTRIBUTING.md#changelog).
 
 ### example-gate
 
+- **2026-12-19 — built with `soroban-sdk` 30.1.0 and `stellar` CLI 30.1.0.**
+  As for the registry, `__constructor`, `deposit` and `admission` now declare the
+  gate's `Error` enum as their error type in the spec instead of the generic
+  `error`; signatures, codes and wire encoding are unchanged. Source only
+  ([#793](https://github.com/use-assay/Assay/issues/793)).
 - **2026-10-20 — `policy()` and deposit validation.** The gate exposes its
   configured policy for on-chain inspection and validates the deposit path;
   the decision *not* to store the scan time on chain is recorded as a
@@ -133,6 +171,17 @@ matching section — see [CONTRIBUTING.md](CONTRIBUTING.md#changelog).
   `GET /api/v1/events` and the `503` from `GET /readyz` now carry an integer
   `Retry-After`, in seconds, and `openapi.yaml` declares it
   ([#806](https://github.com/use-assay/Assay/issues/806)).
+- **2026-12-18 — account exposure in the UI, `serve -record/-replay`, browser
+  end-to-end tests.** The UI gains an account exposure mode over
+  `/api/v1/exposure` (`/?account=G…`): paged to the end, `Retry-After`
+  honoured with a visible countdown, undetermined and failed assets labelled,
+  no aggregate ([#610](https://github.com/use-assay/Assay/issues/610)). The
+  holder field accepts `M…` accounts. `assay serve` takes `-record DIR` and
+  `-replay DIR` like `scan`, and a Playwright suite in `e2e/ui` drives the UI
+  against a replayed server (`make e2e-ui`,
+  [#612](https://github.com/use-assay/Assay/issues/612)). `assay attestation
+  -raw` prints `PREIMAGE_VERSION` as a fourth field
+  ([#609](https://github.com/use-assay/Assay/issues/609)).
 - **2026-12-21 — Documented commands run as a test.** Every `assay` command in
   `README.md`, `CONTRIBUTING.md` and `docs/*.md` is run offline by
   `go test ./cmd/assay/ -run DocExamples`, so an example cannot name a flag or
@@ -166,6 +215,18 @@ matching section — see [CONTRIBUTING.md](CONTRIBUTING.md#changelog).
   old `ASSAY_NETWORK` for one release with a warning (#746). Scans support
   private Horizon passphrases (#747). Reports explain skipped SAC admin
   reads in `sources` (#744).
+
+- **2026-12-18 — transitions know what they compare.** Observations in
+  `GET /api/v1/history` and `assay diff -json` carry `network` and `checks`, and
+  history also carries `scanner`. Observations from different networks are
+  `unknown`, never a change. Movement between different scanner builds or check
+  sets has `attribution: scanner` and `scanner_changed: true`. The history log
+  writes version 3 and still reads 1 and 2, as pubnet; an older `assay` cannot
+  read it after an upgrade ([#615](https://github.com/use-assay/Assay/issues/615)).
+- **2026-12-18 — `assay serve` no longer grows with every new asset.** The source
+  caches kept each expired entry and finished request until the same key was
+  asked for again. Both are now dropped. Found by the new soak test
+  ([#618](https://github.com/use-assay/Assay/issues/618)).
 
 - **2026-12-18 — `assay doctor`, startup monitor, changelog gate, one Go
   version source.** `assay doctor` resolves the effective network, Horizon,

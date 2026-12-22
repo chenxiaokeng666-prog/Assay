@@ -47,7 +47,10 @@ import (
 // docExampleAllowlist names documented commands that are not run, keyed by
 // "file: command" with the command as extractDocExamples prints it. An entry
 // needs a reason, and one that no longer matches an example fails the test.
-var docExampleAllowlist = map[string]string{}
+var docExampleAllowlist = map[string]string{
+	"docs/archive-verification.md: assay verify -at-ledger 12345678 -archive-url https://history.stellar.org/prd/core-testnet/core_testnet_001 GABC...ISSUER": "needs a history archive checkpoint, which the offline upstream stub does not serve",
+	"docs/archive-verification.md: assay verify -at-ledger 12345678 -json GABC...ISSUER":                                                                      "needs a history archive checkpoint, which the offline upstream stub does not serve",
+}
 
 const docAsset = verifyTestAssetCode + "-" + verifyTestAssetIssuer
 

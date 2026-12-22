@@ -52,6 +52,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/use-assay/assay/internal/horizon"
 	"github.com/use-assay/assay/internal/mechanics"
 	"github.com/use-assay/assay/internal/temporal"
 )
@@ -99,7 +100,7 @@ var (
 // PubnetPassphrase is the network a record is read as when it carries no
 // network field. Every log written before the field existed came from a
 // pubnet server, so this keeps old logs loading exactly as they did.
-const PubnetPassphrase = "Public Global Stellar Network ; September 2015"
+const PubnetPassphrase = string(horizon.PublicNet)
 
 // Store is an append-only, per-asset sequence of observations, ordered by time.
 //
@@ -112,7 +113,7 @@ type Store struct {
 	path      string
 	retention int
 	maxAssets int
-	network   string
+	network   horizon.Network
 	lock      *os.File
 	closed    bool
 }
@@ -145,7 +146,7 @@ func NewWithLimits(n, m int) *Store {
 		byAsset:   map[string][]temporal.Observation{},
 		retention: n,
 		maxAssets: m,
-		network:   PubnetPassphrase,
+		network:   horizon.PublicNet,
 	}
 }
 
@@ -190,7 +191,7 @@ func OpenWithLimits(path string, n, m int) (*Store, error) {
 func OpenForNetwork(path string, n, m int, passphrase string) (_ *Store, err error) {
 	s := NewWithLimits(n, m)
 	if passphrase != "" {
-		s.network = passphrase
+		s.network = horizon.Network(passphrase)
 	}
 	s.path = path
 	if path == "" {
@@ -241,13 +242,14 @@ func OpenForNetwork(path string, n, m int, passphrase string) (_ *Store, err err
 			return nil, fmt.Errorf("history: decode %s: unsupported log record version %d, want %d",
 				path, rec.Version, logVersion)
 		}
-		recNet := rec.Network
-		if recNet == "" {
-			recNet = PubnetPassphrase
+		// Filled in here, not only when the file is next written, so the same
+		// log compares the same way before and after a restart.
+		if rec.Network == "" {
+			rec.Network = horizon.PublicNet
 		}
-		if recNet != s.network {
+		if rec.Network != s.network {
 			return nil, fmt.Errorf("%w: %s holds %q records but this server scans %q; point -history at a log for this network",
-				ErrNetworkMismatch, path, recNet, s.network)
+				ErrNetworkMismatch, path, rec.Network, s.network)
 		}
 		s.insertLocked(rec.observation())
 	}
@@ -264,12 +266,25 @@ func OpenForNetwork(path string, n, m int, passphrase string) (_ *Store, err err
 // The returned error is about storage, never about the observation itself: a
 // caller recording a scan is not told its scan was rejected because the log
 // could not be written.
+//
+// A file-backed store refuses an observation from another network with
+// ErrNetworkMismatch: recording it would write a log that Open then rejects.
+// One that names no network is recorded as the store's.
 func (s *Store) Append(o temporal.Observation) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	if s.closed {
 		return ErrClosed
+	}
+	if s.path != "" {
+		if o.Network == "" {
+			o.Network = s.network
+		}
+		if o.Network != s.network {
+			return fmt.Errorf("%w: %s holds %q records but the observation is from %q",
+				ErrNetworkMismatch, s.path, s.network, o.Network)
+		}
 	}
 	s.insertLocked(o)
 	if s.path == "" {
@@ -420,7 +435,7 @@ func (s *Store) persistLocked() error {
 	w := bufio.NewWriter(tmp)
 	for _, key := range sortedKeys(s.byAsset) {
 		for _, o := range s.byAsset[key] {
-			b, err := json.Marshal(record(o, s.network))
+			b, err := json.Marshal(record(o))
 			if err != nil {
 				_ = tmp.Close()
 				return fmt.Errorf("history: encode observation: %w", err)
@@ -457,7 +472,9 @@ func (s *Store) persistLocked() error {
 //     Evidence was not persisted; reloaded observations have an empty slice.
 //   - v2: adds the evidence slice so EvidenceTransition survives a restart.
 //   - v3: adds the network the observation was made on. A record without it
-//     (v1 or v2) is read as pubnet, and the first write stamps the file.
+//     (v1 or v2) is read as pubnet, and the first write stamps the file. Also
+//     adds the check set and scanner identity, which stay empty when a record
+//     lacks them: which build produced it is not known.
 const logVersion = 3
 
 // logRecord is the persisted shape of one observation.
@@ -468,8 +485,8 @@ const logVersion = 3
 // built from. Keeping the two apart means a change to how severity is
 // displayed cannot silently change what the log contains, and it keeps the log
 // independent of mechanics.Severity having a symmetric JSON encoding.
-// Accountability and Evidence are omitempty so a record written before those
-// fields existed decodes with empty values rather than failing to load.
+// Fields added after v1 are omitempty so a record written before they existed
+// decodes with empty values rather than failing to load.
 type logRecord struct {
 	Version            int                      `json:"v"`
 	Asset              mechanics.Asset          `json:"asset"`
@@ -479,15 +496,16 @@ type logRecord struct {
 	Severity           uint32                   `json:"severity"`
 	Accountability     mechanics.Accountability `json:"accountability,omitempty"`
 	Evidence           []mechanics.Evidence     `json:"evidence,omitempty"`
-	Network            string                   `json:"network,omitempty"`
 	Undetermined       bool                     `json:"undetermined"`
 	UndeterminedChecks []string                 `json:"undetermined_checks,omitempty"`
+	Network            horizon.Network          `json:"network,omitempty"`
+	CheckSet           []string                 `json:"checks,omitempty"`
+	Scanner            string                   `json:"scanner,omitempty"`
 }
 
-func record(o temporal.Observation, network string) logRecord {
+func record(o temporal.Observation) logRecord {
 	return logRecord{
 		Version:            logVersion,
-		Network:            network,
 		Asset:              o.Asset,
 		At:                 o.At,
 		Mechanics:          o.Mechanics,
@@ -497,6 +515,9 @@ func record(o temporal.Observation, network string) logRecord {
 		Evidence:           append([]mechanics.Evidence{}, o.Evidence...),
 		Undetermined:       o.Undetermined,
 		UndeterminedChecks: append([]string{}, o.UndeterminedChecks...),
+		Network:            o.Network,
+		CheckSet:           append([]string{}, o.CheckSet...),
+		Scanner:            o.Scanner,
 	}
 }
 
@@ -511,6 +532,9 @@ func (r logRecord) observation() temporal.Observation {
 		Evidence:           append([]mechanics.Evidence{}, r.Evidence...),
 		Undetermined:       r.Undetermined,
 		UndeterminedChecks: append([]string{}, r.UndeterminedChecks...),
+		Network:            r.Network,
+		CheckSet:           append([]string{}, r.CheckSet...),
+		Scanner:            r.Scanner,
 	}
 }
 

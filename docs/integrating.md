@@ -417,6 +417,14 @@ If the hashes differ, it reports the specific disagreeing field and exits non-ze
 
 `assay attestation -preimage` prints the exact bytes hashed, so the check can be reimplemented in any language. The encoding is specified in [contract-interface.md](contract-interface.md).
 
+Render the evidence under the encoding the attestation names: `Safety.preimage_version`
+is the N of `assay-evidence-vN` the hash was computed under. From interface
+version 6 the writer supplies it and the registry stores it as given
+([#609](https://github.com/use-assay/Assay/issues/609)). Entries written by a
+version 3–5 registry read `4` whatever encoding produced them, so for those a
+mismatch under v4 is worth retrying under v1–v3 (`assay verify-preimage
+-version`) before concluding the hash is wrong.
+
 This is the two-command sketch. [verifying.md](verifying.md) is the full
 procedure: deriving the address for the network, reading the attestation, the
 `undetermined` scan that makes verification impossible rather than failed, and
@@ -484,6 +492,11 @@ Filter on the registry contract id and the two-topic layout `(label, asset)`:
 | --- | --- | --- | --- |
 | attest (one per `attest`, and one per element of `attest_many`, in batch order) | `Symbol("attest")` | asset SAC `Address` | `severity: u32`, `flags: u32`, `attested_at: u64` |
 | revoke | `Symbol("revoke")` | asset SAC `Address` | `revoked_at: u64` |
+
+Registries built from current source also publish `("attest_as", attestor, asset)`
+and `("revoke_as", attestor, asset)`. **Anyone can publish these**, under their
+own address, so ignore them unless you trust that attestor
+([contract-interface.md](contract-interface.md#attestation-events)).
 
 A `revoke` is the only signal that an attestation was withdrawn on purpose.
 Storage archival publishes **no** event: an archived attestation is restored on

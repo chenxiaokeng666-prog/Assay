@@ -4,13 +4,16 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/use-assay/assay/internal/history"
+	"github.com/use-assay/assay/internal/horizon"
 	"github.com/use-assay/assay/internal/mechanics"
 	"github.com/use-assay/assay/internal/temporal"
 )
@@ -184,6 +187,9 @@ func TestStoreFileRetentionPersists(t *testing.T) {
 // the second Open refuses with a clear, matchable error, and ownership returns
 // to a later caller once the first store is closed.
 func TestOpenRefusesSecondWriter(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the history lock needs flock; on Windows it is a documented no-op")
+	}
 	path := filepath.Join(t.TempDir(), "history.jsonl")
 
 	first, err := history.Open(path)
@@ -496,5 +502,66 @@ func TestOpenForNetworkMigrationFromPreNetworkLogs(t *testing.T) {
 		if rec.Network != history.PubnetPassphrase {
 			t.Errorf("line %d: network = %q, want %q", i, rec.Network, history.PubnetPassphrase)
 		}
+	}
+}
+
+// A reload must not lose what makes two observations comparable, and a log must
+// never take an observation from another network: relabelled, it would turn a
+// cross-network pair valid; kept as is, the log could not be reopened.
+func TestStoreFilePersistsNetworkChecksAndScanner(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "history.jsonl")
+	s, err := history.Open(path)
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	o := obs("AQUA", aquaIssuer, at(1), 0)
+	o.Network, o.CheckSet, o.Scanner = horizon.PublicNet, []string{"capability"}, "v1.2.3"
+	mustAppend(t, s, o)
+	foreign := obs("AQUA", aquaIssuer, at(2), 0)
+	foreign.Network = horizon.TestNet
+	if err := s.Append(foreign); !errors.Is(err, history.ErrNetworkMismatch) {
+		t.Errorf("Append(testnet) to a pubnet log: err = %v, want ErrNetworkMismatch", err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+
+	reopened, err := history.Open(path)
+	if err != nil {
+		t.Fatalf("reopen: %v", err)
+	}
+	defer func() { _ = reopened.Close() }()
+	got := reopened.List(mechanics.Asset{Code: "AQUA", Issuer: aquaIssuer})
+	if len(got) != 1 || got[0].Network != horizon.PublicNet || got[0].Scanner != "v1.2.3" ||
+		len(got[0].CheckSet) != 1 || got[0].CheckSet[0] != "capability" {
+		t.Fatalf("lost on reopen: %+v", got)
+	}
+}
+
+// Logs written by earlier versions still load. A missing network is read as
+// pubnet; the scanner and check set stay empty. A version this build does not
+// know is refused.
+func TestStoreReadsOlderLogVersions(t *testing.T) {
+	record := func(v int) string {
+		return fmt.Sprintf(`{"v":%d,"asset":{"code":"AQUA","issuer":%q},"at":"2026-09-01T00:00:00Z",`+
+			`"mechanics":2,"base_severity":2,"severity":2,"undetermined":false}`+"\n", v, aquaIssuer)
+	}
+	for v, readable := range map[int]bool{0: false, 1: true, 2: true, 3: true, 4: false} {
+		path := filepath.Join(t.TempDir(), "history.jsonl")
+		if err := os.WriteFile(path, []byte(record(v)), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		s, err := history.Open(path)
+		if (err == nil) != readable {
+			t.Errorf("v%d: Open error = %v, want readable %t", v, err, readable)
+		}
+		if err != nil {
+			continue
+		}
+		got := s.List(mechanics.Asset{Code: "AQUA", Issuer: aquaIssuer})
+		if len(got) != 1 || got[0].Network != horizon.PublicNet || got[0].Scanner != "" || len(got[0].CheckSet) != 0 {
+			t.Errorf("v%d: loaded %+v, want one pubnet observation with no scanner or checks", v, got)
+		}
+		_ = s.Close()
 	}
 }

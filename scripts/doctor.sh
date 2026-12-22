@@ -8,7 +8,7 @@
 #   Go            the `go` directive in go.mod (a minimum, not an exact match)
 #   rustc         the channel in assay-contracts/rust-toolchain.toml
 #   wasm target   the targets in assay-contracts/rust-toolchain.toml
-#   stellar CLI   the "Recorded build" table in CONTRIBUTING.md
+#   stellar CLI   the "Pinned (this source)" column of the toolchain table in CONTRIBUTING.md
 #   ShellCheck    not version-pinned anywhere; CI uses the runner's copy at
 #                 warning severity, so this only checks that it is installed
 #
@@ -121,8 +121,10 @@ for target in "${wasm_targets[@]}"; do
 done
 
 # --- stellar CLI ------------------------------------------------------------
-# CONTRIBUTING.md records the CLI version the deployed wasm was built with; the
-# same value is quoted in docs/deployment.md. Read it rather than copying it.
+# CONTRIBUTING.md's toolchain table records the CLI this source builds with in
+# its first column (the Makefile's STELLAR_CLI_VERSION); the deployed build's
+# version is the next column and docs/deployment.md. Read it rather than
+# copying it.
 stellar_pin=$(awk -F'|' '
 	/^\|[[:space:]]*`stellar` CLI[[:space:]]*\|/ {
 		gsub(/[[:space:]]/, "", $3); print $3; exit

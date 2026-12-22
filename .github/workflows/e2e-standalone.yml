@@ -44,10 +44,10 @@ jobs:
       - name: install stellar CLI
         run: |
           set -eu
-          version=28.1.0
+          version=30.1.0
           archive="stellar-cli-${version}-x86_64-unknown-linux-gnu.tar.gz"
           curl -fsSLO "https://github.com/stellar/stellar-cli/releases/download/v${version}/${archive}"
-          echo "c1680deee94301d33ada7a17f98411e642a4248c727afbd2e43050d345746462  ${archive}" | sha256sum -c -
+          echo "3b63e324c205273d06bced9a629b8b797b39bd160c75badfc261cebf0fcba67b  ${archive}" | sha256sum -c -
           tar -xzf "$archive"
           sudo install -m 0755 stellar /usr/local/bin/stellar
           stellar --version
@@ -58,17 +58,16 @@ jobs:
         working-directory: assay-contracts
         run: rustup toolchain install
 
-      # Soroban SDK 29 emits protocol-29 contracts, which a protocol-28 host
-      # rejects during deploy simulation (WasmVm, InvalidInput). Run the local
-      # ledger at protocol 29 and keep Quickstart pinned (action commit and
-      # versioned image tag) so its Core/RPC versions cannot drift
-      # independently.
+      # Soroban SDK 30 emits protocol-30 contracts, which an older host rejects
+      # during deploy simulation (WasmVm, InvalidInput). Run the local ledger at
+      # protocol 30 and keep Quickstart pinned (action commit and versioned image
+      # tag) so its Core/RPC versions cannot drift independently.
       - name: start local Stellar network
         uses: stellar/quickstart@a1ebfcf341d036d8b71559d5d3eec3a4f546193c # main 2026-11-20 (no release tags)
         with:
-          tag: v695-b1655.1-latest
+          tag: v697-b1725.1-latest
           network: local
-          protocol_version: "29"
+          protocol_version: "30"
           enable: core,rpc,horizon
           enable_logs: "false"
 

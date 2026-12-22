@@ -31,6 +31,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/use-assay/assay/internal/attest"
 	"github.com/use-assay/assay/internal/mechanics"
 )
 
@@ -326,7 +327,7 @@ func TestABIDriftCapabilityMask(t *testing.T) {
 }
 
 // TestABIDriftInterfaceVersion asserts that the interface version in the registry
-// contract source text matches the documented version (5).
+// contract source text matches the documented version (6).
 func TestABIDriftInterfaceVersion(t *testing.T) {
 	src, err := os.ReadFile(contractSourcePath(t))
 	if err != nil {
@@ -338,8 +339,8 @@ func TestABIDriftInterfaceVersion(t *testing.T) {
 	if !ok {
 		t.Fatal("rust INTERFACE_VERSION missing")
 	}
-	if got != 5 {
-		t.Errorf("INTERFACE_VERSION drift: got %d, want 5", got)
+	if got != 6 {
+		t.Errorf("INTERFACE_VERSION drift: got %d, want 6", got)
 	}
 }
 
@@ -525,7 +526,43 @@ func TestABIDriftAttestationStructShape(t *testing.T) {
 		{name: "severity", typ: "u32"},
 		{name: "flags", typ: "u32"},
 		{name: "evidence_hash", typ: "BytesN<32>"},
+		{name: "preimage_version", typ: "u32"},
 	})
+}
+
+// TestABIDriftPreimageVersionRange pins the range of preimage versions the
+// registry accepts to the encodings the Go writer can produce (#609). The
+// contract stores whatever version the writer names, so the two sides must
+// agree on what a valid name is: a Go encoding the contract does not accept
+// fails every write, and a contract bound above the Go one accepts a number
+// no verifier can render.
+func TestABIDriftPreimageVersionRange(t *testing.T) {
+	src, err := os.ReadFile(contractSourcePath(t))
+	if err != nil {
+		t.Fatalf("read contract source: %v", err)
+	}
+	rust := parseRustU32Consts(t, string(src))
+
+	for name, want := range map[string]uint32{
+		"MIN_PREIMAGE_VERSION": attest.MinPreimageVersion,
+		"MAX_PREIMAGE_VERSION": attest.MaxPreimageVersion,
+	} {
+		got, ok := rust[name]
+		if !ok {
+			t.Errorf("rust const %s missing", name)
+			continue
+		}
+		if got != want {
+			t.Errorf("preimage version drift on %s: rust=%d go=%d", name, got, want)
+		}
+	}
+
+	// The contract must no longer stamp a version of its own: every write
+	// path stores the caller's value (#609).
+	stripped := regexp.MustCompile(`//[^\n]*`).ReplaceAllString(string(src), "")
+	if regexp.MustCompile(`let\s+preimage_version\s*=\s*\d+`).MatchString(stripped) {
+		t.Error("registry assigns a literal preimage_version; it must store the writer's argument")
+	}
 }
 
 // TestABIDriftAttestedEventShape pins the payload of the attest event. It
@@ -547,6 +584,36 @@ func TestABIDriftAttestedEventShape(t *testing.T) {
 		{name: "attested_at", typ: "u64"},
 		{name: "preimage_version", typ: "u32"},
 	})
+}
+
+// TestABIDriftAttestorEventShapes pins the multi-attestor events. The attestor
+// is a topic, first, so that an indexer can filter on who is speaking before
+// reading what they say.
+func TestABIDriftAttestorEventShapes(t *testing.T) {
+	src, err := os.ReadFile(contractSourcePath(t))
+	if err != nil {
+		t.Fatalf("read contract source: %v", err)
+	}
+
+	assertStructShape(t, "AttestedBy", parseRustFields(t, string(src), "AttestedBy"), []rustField{
+		{name: "attestor", typ: "Address", topic: true},
+		{name: "asset", typ: "Address", topic: true},
+		{name: "severity", typ: "u32"},
+		{name: "flags", typ: "u32"},
+		{name: "evidence_hash", typ: "BytesN<32>"},
+		{name: "attested_at", typ: "u64"},
+		{name: "preimage_version", typ: "u32"},
+	})
+	assertStructShape(t, "RevokedBy", parseRustFields(t, string(src), "RevokedBy"), []rustField{
+		{name: "attestor", typ: "Address", topic: true},
+		{name: "asset", typ: "Address", topic: true},
+		{name: "revoked_at", typ: "u64"},
+	})
+	for _, label := range []string{`topics = ["attest_as"]`, `topics = ["revoke_as"]`} {
+		if !strings.Contains(string(src), label) {
+			t.Errorf("no event declares %s", label)
+		}
+	}
 }
 
 // TestABIDriftEventFieldNames checks the event payload field names the Go

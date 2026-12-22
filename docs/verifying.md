@@ -17,13 +17,13 @@ binary that has to be checked before it is trusted to check anything else.
 ## Before you start
 
 You need a shell, network access to GitHub and Stellar testnet, the GitHub CLI
-(`gh`), and `sha256sum`. Stellar CLI **27.1.0** is needed only if running the manual step-by-step
+(`gh`), and `sha256sum`. Stellar CLI **30.1.0** (`STELLAR_CLI_VERSION` in the Makefile) is needed only if running the manual step-by-step
 contract commands below; `assay verify` itself computes SAC addresses in-process and simulates
 registry reads without requiring the Stellar CLI. Install `gh` from
 [cli.github.com](https://cli.github.com/) and Stellar CLI using the
 [official installation instructions](https://developers.stellar.org/docs/tools/stellar-cli).
 Check the installed version with `stellar --version`; the documented contract
-commands are pinned to 27.1.0. For step 0c, authenticate `gh` as a personal
+commands are pinned to 30.1.0. For step 0c, authenticate `gh` as a personal
 account that cannot write to this repository, as described in that step.
 
 First check that the project has a release to verify:
